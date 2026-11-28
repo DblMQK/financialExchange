@@ -56,6 +56,8 @@ func (store *Store[K, V]) Update(key K, modif func(V) V) (V, bool) {
 	}
 
 	UpdatedValue := modif(value)
+	store.items[key] = UpdatedValue
+	
 	return UpdatedValue, true
 }
 
@@ -160,4 +162,29 @@ func (s *Storage[T]) Items() []T {
 		outSlice = append(outSlice, value)
 	}
 	return outSlice
+}
+
+// Get возвращает значение по ключу и признак его наличия (для IndexedStorage).
+func (storage *IndexedStorage[K, V]) Get(key K) (V, bool) {
+	storage.mutex.RLock()
+	defer storage.mutex.RUnlock()
+
+	value, ok := storage.data[key]
+	return value, ok
+}
+
+// Update атомарно заменяет значение по ключу, применяя modifier.
+func (storage *IndexedStorage[K, V]) Update(key K, modifier func(V) V) (V, bool) {
+	storage.mutex.Lock()
+	defer storage.mutex.Unlock()
+
+	value, ok := storage.data[key]
+	if !ok {
+		var zero V
+		return zero, false
+	}
+
+	updated := modifier(value)
+	storage.data[key] = updated
+	return updated, true
 }
