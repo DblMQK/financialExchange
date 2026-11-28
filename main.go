@@ -48,9 +48,10 @@ func main(){
 
 	orderBook := storage.NewIndexedStorage[uuid.UUID, enum.Order](10)
 
+	tradeJournal := storage.NewIndexedStorage[uuid.UUID, enum.Trade](10)
+
 	uuidOrder1 := uuid.NewV7()
 	uuidOrder2 := uuid.NewV7()
-
 	now := time.Now().UTC()
 
 	orderBuy := 	enum.Order{
@@ -86,6 +87,36 @@ func main(){
 	logger.Info("Заявки созданы", "buy_order", orderBuy, "sell_order", orderSell)
 	orderBook.Put(uuidOrder1, orderBuy)
 	orderBook.Put(uuidOrder2, orderSell)
+
+	fmt.Scanln()
+
+	// принимаем Trade из matchOrders и сохраняем в отдельное хранилище.
+	trade, ok := matchOrders(orderBook, orderBuy.ID, orderSell.ID, logger)
+	if ok {
+		tradeJournal.Put(trade.ID, trade)
+		logger.Info("Сделка сохранена в журнале",
+			slog.String("trade_id", trade.ID.String()),
+			slog.String("symbol", trade.Symbol),
+			slog.Float64("price", trade.Price),
+			slog.Float64("quantity", trade.Quantity),
+			slog.Time("executed_at", trade.ExecutedAt),
+		)
+	} else {
+		logger.Warn("Сделка не состоялась — в журнал ничего не записано")
+	}
+
+	fmt.Scanln()
+
+	// Контроль: перечитываем заявки из книги (локальные orderBuy/orderSell устарели)
+	if b, ok := orderBook.Get(orderBuy.ID); ok {
+		logger.Info("Итоговое состояние заявки на покупку", "order", b)
+	}
+	if s, ok := orderBook.Get(orderSell.ID); ok {
+		logger.Info("Итоговое состояние заявки на продажу", "order", s)
+	}
+	for i, t := range tradeJournal.Ordered() {
+		logger.Info("Журнал сделок", slog.Int("n", i+1), slog.Any("trade", t))
+	}
 
 	fmt.Scanln()
 
