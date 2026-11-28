@@ -5,6 +5,7 @@ import (
 	"uuid"
 	"time"
 	"math"
+	"log/slog"
 )
 
 type Side int8
@@ -110,4 +111,35 @@ type Position struct {
 
 func RoundPrice(price float64) float64 { 
 	return math.Round(price*100) / 100
+}
+
+func (order Order) LogValue() slog.Value {
+	return slog.GroupValue(
+		slog.String("id", order.ID.String()),
+		slog.String("trader_id", order.TraderID.String()),
+		slog.String("side", order.Side.String()),
+		slog.String("type", order.Type.String()),
+		slog.String("status", order.Status.String()),
+		slog.String("symbol", order.Symbo),
+		slog.Float64("price", order.Price),
+		slog.Float64("quantity", order.Quantity),
+		slog.Float64("filled", order.Filled),
+		slog.Time("created_at", order.CreatedAt),
+		slog.Time("updated_at", order.UpdatedAt),
+	)
+}
+
+// LogValue для сделки - тот же принцип.
+func (trade Trade) LogValue() slog.Value {
+	return slog.GroupValue(
+		slog.String("id", trade.ID.String()),
+		slog.String("symbol", trade.Symbol),
+		slog.String("buy_order_id", trade.BuyOrderID.String()),
+		slog.String("sell_order_id", trade.SellOrderID.String()),
+		slog.String("buyer_id", trade.BuyerID.String()),
+		slog.String("seller_id", trade.SellerID.String()),
+		slog.Float64("price", trade.Price),
+		slog.Float64("quantity", trade.Quantity),
+		slog.Time("executed_at", trade.ExecutedAt),
+	)
 }

@@ -96,21 +96,17 @@ func (storage *IndexedStorage[K, V]) Delete(key K) bool {
 	defer storage.mutex.Unlock()
 
 	indexInSlice, ok := storage.byKey[key]
-	if !ok{
+	if !ok {
 		return false
 	}
-	lastIndex := len(storage.order) - 1
 
-	if indexInSlice != lastIndex {
-	lastIndex := storage.order[lastIndex]  //Получает последний элемент среза order
-	storage.order[indexInSlice] = lastIndex  //Заменяет удаляемый элемент на последний элемент среза order
-	storage.byKey[lastIndex] = indexInSlice  //Обновляет индекс последнего элемента в мапе byKey
+	// Сдвиг вместо обмена с последним - сохраняем порядок вставки.
+	storage.order = append(storage.order[:indexInSlice], storage.order[indexInSlice+1:]...)
+	for i := indexInSlice; i < len(storage.order); i++ {
+		storage.byKey[storage.order[i]] = i
 	}
-
-	storage.order = storage.order[:lastIndex]  //Удаляет последний элемент из среза order
-	delete(storage.byKey, key)//Удаляет ключ из мапы byKey
-	delete(storage.data, key)  //Удаляет ключ из мапы data
-
+	delete(storage.byKey, key)
+	delete(storage.data, key)
 	return true
 }
 

@@ -1,17 +1,17 @@
 package main
 
 import (
-	"financialExchange/storage"
 	"financialExchange/enum"
 	"financialExchange/modifier"
+	"financialExchange/storage"
 	"fmt"
 	"log/slog"
 	"os"
-	"uuid"
 	"time"
+	"uuid"
 )
 
-func main(){
+func main() {
 	options := slog.HandlerOptions{
 		Level: slog.LevelInfo,
 	}
@@ -36,7 +36,6 @@ func main(){
 	//  slog.String("UUID", traderID.String()),
 	// slog.Float64("Начальный баланс", 50000.0004))
 
-
 	// if balance, ok := traderStore.Get(traderID); ok{
 	// 	logger.Info("поиск в хранилище:",
 	//  	slog.String("найден трейдер с UUID", traderID.String()),
@@ -54,33 +53,33 @@ func main(){
 	uuidOrder2 := uuid.NewV7()
 	now := time.Now().UTC()
 
-	orderBuy := 	enum.Order{
-						ID: uuidOrder1,
-						TraderID: uuid.NewV4(),
-						Side: enum.SideBuy,
-						Type: enum.OrderTypeLimit,
-						Symbo: "USD",
-						Price: 1000.00,
-						Quantity: 2.00,
-						Filled: 0.00,
-						Status: enum.OrderStatusNew,
-						CreatedAt: now,
-						UpdatedAt: now,
-							}
+	orderBuy := enum.Order{
+		ID:        uuidOrder1,
+		TraderID:  uuid.NewV4(),
+		Side:      enum.SideBuy,
+		Type:      enum.OrderTypeLimit,
+		Symbo:     "USD",
+		Price:     1000.00,
+		Quantity:  2.00,
+		Filled:    0.00,
+		Status:    enum.OrderStatusNew,
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
 
-	orderSell := 	enum.Order{
-						ID: uuidOrder2,
-						TraderID: uuid.NewV4(),
-						Side: enum.SideSell,
-						Type: enum.OrderTypeLimit,
-						Symbo: "USD",
-						Price: 1000.00,
-						Quantity: 1.00,
-						Filled: 0.00,
-						Status: enum.OrderStatusNew,
-						CreatedAt: now,
-						UpdatedAt: now,
-						}
+	orderSell := enum.Order{
+		ID:        uuidOrder2,
+		TraderID:  uuid.NewV4(),
+		Side:      enum.SideSell,
+		Type:      enum.OrderTypeLimit,
+		Symbo:     "USD",
+		Price:     1000.00,
+		Quantity:  1.00,
+		Filled:    0.00,
+		Status:    enum.OrderStatusNew,
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
 
 	fmt.Scanln()
 
@@ -120,20 +119,14 @@ func main(){
 
 	fmt.Scanln()
 
-	matchOrders(orderBook, orderBuy.ID, orderSell.ID, logger)
-
-	logger.Info("Зарегистрирована сделка",
-			slog.String("Type", orderBuy.Type.String()),
-			slog.Float64("Value:", orderBuy.Price),
-			slog.Float64("Quantity", orderBuy.Quantity),
-			slog.String("Symbo", orderBuy.Symbo),
-			slog.String("TraderID", orderBuy.TraderID.String()))
-					
+	// Повторное сведение: sell-заявка уже исполнена, ожидаем отказ.
+	if _, ok := matchOrders(orderBook, orderBuy.ID, orderSell.ID, logger); !ok {
+		logger.Info("Повторное сведение отклонено — заявка уже исполнена")
+	}
+	logger.Info("Контроль журнала", slog.Int("всего_сделок", len(tradeJournal.Ordered())))
 
 	fmt.Scanln()
-
 }
-
 
 // matchOrders пытается свести две заявки (покупку и продажу) и, если это
 // возможно, исполняет сделку. Возвращает структуру Trade и true, если
@@ -148,6 +141,12 @@ func matchOrders(orderBook *storage.IndexedStorage[uuid.UUID, enum.Order],
 
 	if !buyOk || !sellOk {
 		logger.Error("Возникли ошибки с поиском заказов в хранилище")
+		return enum.Trade{}, false
+	}
+
+	// Проверяем стороны: buyID — покупка, sellID — продажа.
+	if buyOrder.Side != enum.SideBuy || sellOrder.Side != enum.SideSell {
+		logger.Warn("Перепутаны стороны заявок: ожидалась пара Buy/Sell")
 		return enum.Trade{}, false
 	}
 
@@ -176,17 +175,18 @@ func matchOrders(orderBook *storage.IndexedStorage[uuid.UUID, enum.Order],
 		return enum.Trade{}, false
 	}
 
-	// Шаг 6. Атомарно обновляем обе заявки через Update:
+	// Шаг 6
 	// modifier увеличивает Filled и выставляет статус.
 	updatedBuyOrder, ok := orderBook.Update(buyID, modifiers.ModifierForOrder(quantityTrade))
 	if !ok {
-		logger.Error("Произошла ошибка при обновлении buyOrder")
+		logger.Error("Не удалось обновить buyOrder")
 		return enum.Trade{}, false
 	}
 
 	updatedSellOrder, ok := orderBook.Update(sellID, modifiers.ModifierForOrder(quantityTrade))
 	if !ok {
-		logger.Error("Произошла ошибка при обновлении sellOrder")
+		logger.Error("Не удалось обновить sellOrder — откат buyOrder")
+		orderBook.Update(buyID, modifiers.ModifierForOrder(-quantityTrade))
 		return enum.Trade{}, false
 	}
 
@@ -213,4 +213,3 @@ func matchOrders(orderBook *storage.IndexedStorage[uuid.UUID, enum.Order],
 
 	return trade, true
 }
-	
