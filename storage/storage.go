@@ -1,11 +1,17 @@
 package storage
 
 import (
+	"errors"
 	"sync"
 )
 
 // sync.Mutex полностью блокирует доступ и для чтения и для записи. 
 // RWMutex позволяет потокам читать данные одновременно, но запись осуществляется только одним потоком
+
+var (
+	ErrNotFound = errors.New("item not found")
+	ErrSameKey  = errors.New("keys must be different")
+)
 
 type Store[K comparable, V any] struct {
 	mutex sync.RWMutex
@@ -59,6 +65,48 @@ func (store *Store[K, V]) Update(key K, modif func(V) V) (V, bool) {
 	store.items[key] = UpdatedValue
 	
 	return UpdatedValue, true
+}
+
+func (storage *IndexedStorage[K, V]) Mutate(key K, mutate func(value *V) error) error {
+	storage.mutex.Lock()
+	defer storage.mutex.Unlock()
+
+	value, ok := storage.data[key]
+	if !ok {
+		return ErrNotFound
+	}
+
+	if err := mutate(&value); err != nil {
+		return err
+	}
+
+	storage.data[key] = value
+	return nil
+}
+
+func (storage *IndexedStorage[K, V]) UpdatePair(keySell, keyBuy K, mutate func(valueSell, valueBuy *V) error) error {
+	if keySell == keyBuy {
+		return ErrSameKey
+	}
+
+	storage.mutex.Lock()
+	defer storage.mutex.Unlock()
+
+	valueSell, okSell := storage.data[keySell]
+	valueBuy, okBuy := storage.data[keyBuy]
+
+	if !okSell || !okBuy {
+		return ErrNotFound
+	}
+
+	if err := mutate(&valueSell, &valueBuy); err != nil {
+		return err
+	}
+
+	storage.data[keySell] = valueSell
+	storage.data[keyBuy] = valueBuy
+
+	return nil
 }
 
 type IndexedStorage[K comparable, V any] struct {

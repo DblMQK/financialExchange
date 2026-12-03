@@ -141,38 +141,32 @@ func matchOrders(orderBook *storage.IndexedStorage[uuid.UUID, enum.Order],
 
 	if !buyOk || !sellOk {
 		logger.Error("Возникли ошибки с поиском заказов в хранилище")
-		return enum.Trade{}, false
 	}
 
 	// Проверяем стороны: buyID — покупка, sellID — продажа.
 	if buyOrder.Side != enum.SideBuy || sellOrder.Side != enum.SideSell {
 		logger.Warn("Перепутаны стороны заявок: ожидалась пара Buy/Sell")
-		return enum.Trade{}, false
 	}
 
 	// Шаг 2. Инструменты (валютные пары) должны совпадать.
 	if buyOrder.Symbo != sellOrder.Symbo {
 		logger.Warn("Сделка не может быть осуществлена в связи с несовпадением валют")
-		return enum.Trade{}, false
 	}
 
 	// Шаг 3. Обе заявки должны быть активны (New или PartiallyFilled).
 	if !buyOrder.IsActive() || !sellOrder.IsActive() {
 		logger.Warn("Заказы уже завершены")
-		return enum.Trade{}, false
 	}
 
 	// Шаг 4. Цена покупателя не должна быть ниже цены продавца.
 	if buyOrder.Price < sellOrder.Price {
 		logger.Info("Сделка не может быть совершена из-за несовпадения цен")
-		return enum.Trade{}, false
 	}
 
 	// Шаг 5. Объём сделки — минимум из неисполненных остатков заявок.
 	quantityTrade := min(buyOrder.Remaining(), sellOrder.Remaining())
 	if quantityTrade <= 0 {
 		logger.Warn("Нулевой объём сделки")
-		return enum.Trade{}, false
 	}
 
 	// Шаг 6
@@ -180,14 +174,12 @@ func matchOrders(orderBook *storage.IndexedStorage[uuid.UUID, enum.Order],
 	updatedBuyOrder, ok := orderBook.Update(buyID, modifiers.ModifierForOrder(quantityTrade))
 	if !ok {
 		logger.Error("Не удалось обновить buyOrder")
-		return enum.Trade{}, false
 	}
 
 	updatedSellOrder, ok := orderBook.Update(sellID, modifiers.ModifierForOrder(quantityTrade))
 	if !ok {
 		logger.Error("Не удалось обновить sellOrder — откат buyOrder")
 		orderBook.Update(buyID, modifiers.ModifierForOrder(-quantityTrade))
-		return enum.Trade{}, false
 	}
 
 	// Шаг 7. Формируем запись о состоявшейся сделке.
